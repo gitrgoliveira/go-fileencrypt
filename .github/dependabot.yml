@@ -10,4 +10,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      # Actions are pinned to a commit, so every release of one is a bump.
+      actions:
+        patterns:
+          - "*"
     open-pull-requests-limit: 5
