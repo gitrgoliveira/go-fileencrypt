@@ -85,13 +85,12 @@ func (d *Decryptor) DecryptFile(ctx context.Context, srcPath, dstPath string) er
 
 	bufferedReader := bufio.NewReaderSize(srcFile, d.chunkSize)
 	bufferedWriter := bufio.NewWriterSize(dstFile, d.chunkSize)
-	defer func() {
-		if flushErr := bufferedWriter.Flush(); flushErr != nil && err == nil {
-			err = WrapError("flush buffer", flushErr)
-		}
-	}()
 
-	if err := d.DecryptStream(ctx, bufferedReader, bufferedWriter); err != nil {
+	err = d.DecryptStream(ctx, bufferedReader, bufferedWriter)
+	if closeErr := flushAndClose(bufferedWriter, dstFile); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return err
 	}
 
