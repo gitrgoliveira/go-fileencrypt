@@ -70,6 +70,9 @@ func NewEncryptor(key []byte, opts ...Option) (*Encryptor, error) {
 }
 
 // EncryptFile performs chunked encryption of a file.
+//
+// A failure after dstPath is created can leave an incomplete file there, so
+// callers should delete it or write it again.
 func (e *Encryptor) EncryptFile(ctx context.Context, srcPath, dstPath string) error {
 	if !e.algorithm.IsSupported() {
 		return fmt.Errorf("unsupported algorithm: %s (only AES-256-GCM is currently supported)", e.algorithm)
@@ -93,11 +96,6 @@ func (e *Encryptor) EncryptFile(ctx context.Context, srcPath, dstPath string) er
 
 	bufferedReader := bufio.NewReaderSize(srcFile, e.chunkSize)
 	bufferedWriter := bufio.NewWriterSize(dstFile, e.chunkSize)
-	defer func() {
-		if flushErr := bufferedWriter.Flush(); flushErr != nil && err == nil {
-			err = WrapError("flush buffer", flushErr)
-		}
-	}()
 
 	stat, err := srcFile.Stat()
 	if err != nil {
@@ -105,7 +103,11 @@ func (e *Encryptor) EncryptFile(ctx context.Context, srcPath, dstPath string) er
 	}
 	totalSize := stat.Size()
 
-	if err := e.EncryptStream(ctx, bufferedReader, bufferedWriter, totalSize); err != nil {
+	err = e.EncryptStream(ctx, bufferedReader, bufferedWriter, totalSize)
+	if closeErr := flushAndClose(bufferedWriter, dstFile); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return err
 	}
 
@@ -116,6 +118,17 @@ func (e *Encryptor) EncryptFile(ctx context.Context, srcPath, dstPath string) er
 	}
 
 	return nil
+}
+
+// flushAndClose writes the buffered data to c and closes it. A full disk may only
+// show up here, so callers must not report success before it returns nil.
+func flushAndClose(w *bufio.Writer, c io.Closer) error {
+	flushErr := w.Flush()
+	closeErr := c.Close()
+	if flushErr != nil {
+		return WrapError("flush buffer", flushErr)
+	}
+	return WrapError("close destination file", closeErr)
 }
 
 // EncryptStream performs chunked encryption of a stream.

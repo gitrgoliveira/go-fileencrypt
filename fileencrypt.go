@@ -129,6 +129,9 @@ var VerifyChecksumHex = core.VerifyChecksumHex
 var WithAlgorithm = core.WithAlgorithm
 
 // EncryptFile encrypts a file.
+//
+// A failure after dstPath is created can leave an incomplete file there, so
+// callers should delete it or write it again.
 func EncryptFile(ctx context.Context, srcPath, dstPath string, key []byte, opts ...Option) error {
 	// Convert public options to internal core options
 	coreOpts := make([]core.Option, len(opts))
@@ -144,6 +147,9 @@ func EncryptFile(ctx context.Context, srcPath, dstPath string, key []byte, opts 
 }
 
 // DecryptFile decrypts a file.
+//
+// A failure after dstPath is created can leave an incomplete file there, so
+// callers should delete it or write it again.
 func DecryptFile(ctx context.Context, srcPath, dstPath string, key []byte, opts ...Option) error {
 	coreOpts := make([]core.Option, len(opts))
 	for i, opt := range opts {

@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+### Bug Fixes
+- `EncryptFile` and `DecryptFile` now return an error when the last buffered data can't be written, for example on a full disk. Before, they could return success even though the file was cut off. After an error, the incomplete file stays at the destination path, so delete it or write it again.
+
 ## [0.1.6] - 2026-09-22
 ### Dependencies
 - Updated Go version to 1.27.1.

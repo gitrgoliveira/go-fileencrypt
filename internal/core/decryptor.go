@@ -66,6 +66,9 @@ func NewDecryptor(key []byte, opts ...Option) (*Decryptor, error) {
 }
 
 // DecryptFile performs chunked decryption of a file.
+//
+// A failure after dstPath is created can leave an incomplete file there, so
+// callers should delete it or write it again.
 func (d *Decryptor) DecryptFile(ctx context.Context, srcPath, dstPath string) error {
 	if !d.algorithm.IsSupported() {
 		return fmt.Errorf("unsupported algorithm: %s (only AES-256-GCM is currently supported)", d.algorithm)
@@ -85,13 +88,12 @@ func (d *Decryptor) DecryptFile(ctx context.Context, srcPath, dstPath string) er
 
 	bufferedReader := bufio.NewReaderSize(srcFile, d.chunkSize)
 	bufferedWriter := bufio.NewWriterSize(dstFile, d.chunkSize)
-	defer func() {
-		if flushErr := bufferedWriter.Flush(); flushErr != nil && err == nil {
-			err = WrapError("flush buffer", flushErr)
-		}
-	}()
 
-	if err := d.DecryptStream(ctx, bufferedReader, bufferedWriter); err != nil {
+	err = d.DecryptStream(ctx, bufferedReader, bufferedWriter)
+	if closeErr := flushAndClose(bufferedWriter, dstFile); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return err
 	}
 
