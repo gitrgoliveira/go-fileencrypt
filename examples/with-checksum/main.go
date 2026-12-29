@@ -18,7 +18,12 @@ import (
 )
 
 func main() {
-	tmp := os.TempDir()
+	tmp, err := os.MkdirTemp("", "fileencrypt-example-")
+	if err != nil {
+		log.Fatalf("create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmp)
+
 	src := filepath.Join(tmp, "example.txt")
 	enc := filepath.Join(tmp, "example.txt.enc")
 	sha := filepath.Join(tmp, "example.txt.sha256")
