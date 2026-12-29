@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,87 +78,46 @@ func (c *recordingCloser) Close() error {
 }
 
 func TestFlushAndClose(t *testing.T) {
-	t.Run("flush ok and close ok", func(t *testing.T) {
-		var buf bytes.Buffer
-		w := bufio.NewWriter(&buf)
-		c := &recordingCloser{}
-		if _, err := w.WriteString("payload"); err != nil {
-			t.Fatalf("WriteString: %v", err)
-		}
+	flushErr := errors.New("disk full")
+	closeErr := errors.New("close failed")
+	tests := []struct {
+		name               string
+		flushErr, closeErr error
+		want               error
+		wantText           string
+	}{
+		{name: "flush ok and close ok"},
+		{name: "flush fails and close ok", flushErr: flushErr, want: flushErr, wantText: "flush buffer: disk full"},
+		{name: "flush ok and close fails", closeErr: closeErr, want: closeErr, wantText: "close destination file: close failed"},
+		{name: "both flush and close fail", flushErr: flushErr, closeErr: closeErr, want: flushErr, wantText: "flush buffer: disk full"},
+	}
 
-		if err := flushAndClose(w, c); err != nil {
-			t.Fatalf("flushAndClose = %v, want nil", err)
-		}
-		if !c.closed {
-			t.Error("closer was not closed")
-		}
-		if got := buf.String(); got != "payload" {
-			t.Errorf("flushed data = %q, want %q", got, "payload")
-		}
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			var dst io.Writer = &buf
+			if tt.flushErr != nil {
+				dst = flushErrWriter{err: tt.flushErr}
+			}
+			w := bufio.NewWriter(dst)
+			c := &recordingCloser{err: tt.closeErr}
+			if _, err := w.WriteString("payload"); err != nil {
+				t.Fatalf("WriteString: %v", err)
+			}
 
-	t.Run("flush fails and close ok", func(t *testing.T) {
-		flushErr := errors.New("disk full")
-		w := bufio.NewWriter(flushErrWriter{err: flushErr})
-		c := &recordingCloser{}
-		if _, err := w.WriteString("payload"); err != nil {
-			t.Fatalf("WriteString: %v", err)
-		}
-
-		err := flushAndClose(w, c)
-		if !errors.Is(err, flushErr) {
-			t.Errorf("flushAndClose error = %v, want wrapping %v", err, flushErr)
-		}
-		if err == nil || !strings.Contains(err.Error(), "flush buffer") {
-			t.Errorf("flushAndClose error = %v, want text containing %q", err, "flush buffer")
-		}
-		if !c.closed {
-			t.Error("closer was not closed after flush error")
-		}
-	})
-
-	t.Run("flush ok and close fails", func(t *testing.T) {
-		var buf bytes.Buffer
-		w := bufio.NewWriter(&buf)
-		closeErr := errors.New("close failed")
-		c := &recordingCloser{err: closeErr}
-		if _, err := w.WriteString("payload"); err != nil {
-			t.Fatalf("WriteString: %v", err)
-		}
-
-		err := flushAndClose(w, c)
-		if !errors.Is(err, closeErr) {
-			t.Errorf("flushAndClose error = %v, want wrapping %v", err, closeErr)
-		}
-		if err == nil || !strings.Contains(err.Error(), "close destination file") {
-			t.Errorf("flushAndClose error = %v, want text containing %q", err, "close destination file")
-		}
-		if !c.closed {
-			t.Error("closer was not closed")
-		}
-	})
-
-	t.Run("both flush and close fail", func(t *testing.T) {
-		flushErr := errors.New("disk full")
-		closeErr := errors.New("close failed")
-		w := bufio.NewWriter(flushErrWriter{err: flushErr})
-		c := &recordingCloser{err: closeErr}
-		if _, err := w.WriteString("payload"); err != nil {
-			t.Fatalf("WriteString: %v", err)
-		}
-
-		err := flushAndClose(w, c)
-		if !errors.Is(err, flushErr) {
-			t.Errorf("flushAndClose error = %v, want wrapping %v", err, flushErr)
-		}
-		if err == nil || !strings.Contains(err.Error(), "flush buffer") {
-			t.Errorf("flushAndClose error = %v, want text containing %q", err, "flush buffer")
-		}
-		if err != nil && strings.Contains(err.Error(), "close destination file") {
-			t.Errorf("flushAndClose error = %v, must not contain %q", err, "close destination file")
-		}
-		if !c.closed {
-			t.Error("closer was not closed")
-		}
-	})
+			err := flushAndClose(w, c)
+			if !errors.Is(err, tt.want) {
+				t.Errorf("flushAndClose error = %v, want wrapping %v", err, tt.want)
+			}
+			if err != nil && err.Error() != tt.wantText {
+				t.Errorf("flushAndClose error text = %q, want %q", err, tt.wantText)
+			}
+			if !c.closed {
+				t.Error("closer was not closed")
+			}
+			if tt.flushErr == nil && buf.String() != "payload" {
+				t.Errorf("flushed data = %q, want %q", buf.String(), "payload")
+			}
+		})
+	}
 }
