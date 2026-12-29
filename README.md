@@ -221,6 +221,8 @@ The library exposes the following functions for encryption, decryption, key deri
 
 ### Core functions
 
+For `EncryptFile` and `DecryptFile`, a failure after `dstPath` is created can leave an incomplete file there, so callers should delete it or write it again.
+
 #### EncryptFile
 ```go
 func EncryptFile(ctx context.Context, srcPath, dstPath string, key []byte, opts ...Option) error

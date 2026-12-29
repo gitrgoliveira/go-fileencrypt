@@ -66,6 +66,9 @@ func NewDecryptor(key []byte, opts ...Option) (*Decryptor, error) {
 }
 
 // DecryptFile performs chunked decryption of a file.
+//
+// A failure after dstPath is created can leave an incomplete file there, so
+// callers should delete it or write it again.
 func (d *Decryptor) DecryptFile(ctx context.Context, srcPath, dstPath string) error {
 	if !d.algorithm.IsSupported() {
 		return fmt.Errorf("unsupported algorithm: %s (only AES-256-GCM is currently supported)", d.algorithm)
